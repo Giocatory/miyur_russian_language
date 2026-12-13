@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 430" width="1100" height="430">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748B"/>
+    </marker>
+    <marker id="arrowBlue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#3B82F6"/>
+    </marker>
+    <marker id="arrowTeal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#10B981"/>
+    </marker>
+  </defs>
+
+  <rect width="1100" height="430" rx="14" fill="#0F172A"/>
+
+  <!-- Заголовок -->
+  <text x="550" y="38" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="18" font-weight="700" fill="#F8FAFC">
+    Архитектура конвейера компиляции языка «миюр» (v0.4.0)
+  </text>
+
+  <!-- Этап 1: Исходный код -->
+  <rect x="36" y="160" width="150" height="100" rx="10" fill="#1E293B" stroke="#38BDF8" stroke-width="2"/>
+  <text x="111" y="202" text-anchor="middle" font-family="system-ui, sans-serif" font-size="16" font-weight="700" fill="#FFFFFF">Исходный код</text>
+  <text x="111" y="226" text-anchor="middle" font-family="ui-monospace, monospace" font-size="14" fill="#38BDF8">файл.дмю</text>
+
+  <!-- Стрелка 1 -> 2 -->
+  <line x1="186" y1="210" x2="226" y2="210" stroke="#64748B" stroke-width="2.5" marker-end="url(#arrow)"/>
+
+  <!-- Этап 2: Front-end -->
+  <rect x="234" y="115" width="215" height="190" rx="12" fill="#1E293B" stroke="#818CF8" stroke-width="2"/>
+  <text x="341" y="145" text-anchor="middle" font-family="system-ui, sans-serif" font-size="15" font-weight="700" fill="#E0E7FF">Python-bootstrap FE</text>
+  <rect x="252" y="160" width="179" height="34" rx="6" fill="#0F172A" stroke="#334155"/>
+  <text x="341" y="182" text-anchor="middle" font-family="ui-monospace, monospace" font-size="13" fill="#CBD5E1">лексер.py (UTF-8)</text>
+  <rect x="252" y="204" width="179" height="34" rx="6" fill="#0F172A" stroke="#334155"/>
+  <text x="341" y="226" text-anchor="middle" font-family="ui-monospace, monospace" font-size="13" fill="#CBD5E1">разбор.py (AST)</text>
+  <rect x="252" y="248" width="179" height="34" rx="6" fill="#0F172A" stroke="#334155"/>
+  <text x="341" y="270" text-anchor="middle" font-family="ui-monospace, monospace" font-size="13" fill="#CBD5E1">семантика.py + типы</text>
+
+  <!-- Ветвление к AST backend (верх) -->
+  <path d="M 449 175 L 495 175 L 495 115 L 535 115" fill="none" stroke="#3B82F6" stroke-width="2.5" marker-end="url(#arrowBlue)"/>
+
+  <!-- Ветка верхняя: Основной AST -> C -->
+  <rect x="543" y="65" width="235" height="100" rx="10" fill="#172554" stroke="#3B82F6" stroke-width="2"/>
+  <text x="660" y="95" text-anchor="middle" font-family="system-ui, sans-serif" font-size="15" font-weight="700" fill="#93C5FD">AST → C Backend</text>
+  <text x="660" y="118" text-anchor="middle" font-family="ui-monospace, monospace" font-size="13" fill="#DBEAFE">генератор.py</text>
+  <text x="660" y="142" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" fill="#60A5FA">--движок дерево (по умолчанию)</text>
+
+  <!-- Ветвление к IR backend (низ) -->
+  <path d="M 449 245 L 495 245 L 495 305 L 535 305" fill="none" stroke="#10B981" stroke-width="2.5" marker-end="url(#arrowTeal)"/>
+
+  <!-- Ветка нижняя: Typed IR + CFG -> C -->
+  <rect x="543" y="245" width="235" height="120" rx="10" fill="#064E3B" stroke="#10B981" stroke-width="2"/>
+  <text x="660" y="274" text-anchor="middle" font-family="system-ui, sans-serif" font-size="15" font-weight="700" fill="#6EE7B7">Typed IR 0.1 + CFG</text>
+  <text x="660" y="297" text-anchor="middle" font-family="ui-monospace, monospace" font-size="12" fill="#D1FAE5">промежуточное.py → генератор_ir.py</text>
+  <text x="660" y="320" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" fill="#34D399">--движок ир (экспериментальный)</text>
+  <text x="660" y="342" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" fill="#A7F3D0">скалярное подмножество • DOT/JSON</text>
+
+  <!-- Схождение к C11 + Runtime -->
+  <path d="M 778 115 L 812 115 L 812 185 L 836 185" fill="none" stroke="#3B82F6" stroke-width="2.5" marker-end="url(#arrowBlue)"/>
+  <path d="M 778 305 L 812 305 L 812 235 L 836 235" fill="none" stroke="#10B981" stroke-width="2.5" marker-end="url(#arrowTeal)"/>
+
+  <!-- Этап 4: C11 + Runtime + Компилятор -->
+  <rect x="844" y="130" width="220" height="160" rx="12" fill="#1E293B" stroke="#F59E0B" stroke-width="2"/>
+  <text x="954" y="162" text-anchor="middle" font-family="system-ui, sans-serif" font-size="15" font-weight="700" fill="#FDE68A">C11 + Runtime</text>
+  <text x="954" y="185" text-anchor="middle" font-family="ui-monospace, monospace" font-size="12" fill="#CBD5E1">вывод.c + sreda.c / .h</text>
+  <line x1="864" y1="202" x2="1044" y2="202" stroke="#334155" stroke-width="1"/>
+  <text x="954" y="226" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13" fill="#94A3B8">GCC / Clang / MSVC</text>
+  <rect x="868" y="242" width="172" height="32" rx="6" fill="#F59E0B" fill-opacity="0.18" stroke="#F59E0B"/>
+  <text x="954" y="263" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13" font-weight="700" fill="#FBBF24">Нативный бинарник</text>
+
+  <!-- Примечание внизу -->
+  <text x="36" y="405" font-family="system-ui, sans-serif" font-size="12" fill="#64748B">
+    * Дополнительно: компилятор/миюр.дмю реализует лексер, парсер и семантику на самом языке миюр (self-hosted front-end).
+  </text>
+</svg>
