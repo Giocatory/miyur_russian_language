@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/miyur-banner.svg" alt="миюр — русский язык программирования" width="100%">
+  <img src="miyur_banner.svg" alt="миюр — русский язык программирования" width="100%">
 </p>
 
 <p align="center">
