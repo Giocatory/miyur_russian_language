@@ -6,6 +6,9 @@
 IR→C backend для ограниченного подмножества. Основной AST→C backend остаётся по умолчанию.
 """
 from __future__ import annotations
+import re
+
+_ШАБЛОН_ССЫЛКИ_НА_ЗНАЧЕНИЕ = re.compile(r"^%[0-9]+$")
 
 from dataclasses import dataclass, field
 import json
@@ -491,7 +494,7 @@ class ПостроительIR:
         предшественники: dict[int, set[int]] = {номер: set() for номер in номера}
 
         def собрать_ссылки(значение, блок: int, позиция: int, строка: int):
-            if isinstance(значение, str) and значение.startswith("%"):
+            if isinstance(значение, str) and _ШАБЛОН_ССЫЛКИ_НА_ЗНАЧЕНИЕ.fullmatch(значение):
                 использования.append((значение, блок, позиция, строка))
             elif isinstance(значение, dict):
                 for вложенное in значение.values():
@@ -525,7 +528,7 @@ class ПостроительIR:
                         except (TypeError, ValueError):
                             raise ОшибкаМиюр(f"IR: некорректный предшественник phi: {предок!r}")
                         нормализованные_входы.add(предок_номер)
-                        if not isinstance(значение, str) or not значение.startswith("%"):
+                        if not isinstance(значение, str) or not _ШАБЛОН_ССЫЛКИ_НА_ЗНАЧЕНИЕ.fullmatch(значение):
                             raise ОшибкаМиюр(f"IR: некорректное входное значение phi: {значение!r}")
                         использования_phi.append((значение, блок.номер, предок_номер, инструкция.строка, инструкция.тип))
                     структуры_phi.append((блок.номер, нормализованные_входы, инструкция.строка))
