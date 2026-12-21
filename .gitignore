@@ -1,0 +1,17 @@
+__pycache__/
+*.py[cod]
+*.o
+*.obj
+*.exe
+*.dll
+*.so
+*.dylib
+*.pdb
+*.ilk
+*.out
+*.tmp
+.venv/
+venv/
+build/
+dist/
+.cache/
