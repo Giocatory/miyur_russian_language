@@ -6,6 +6,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <wchar.h>
+#include <math.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -105,6 +106,62 @@ MIYUR_INLINE int64_t miyur_i64_neg(int64_t value) {
     return -value;
 }
 int64_t miyur_i64_from_float(double value);
+
+/* Математика: небольшие функции встраиваются; корень вызывает libm (нужен -lm). */
+MIYUR_INLINE int64_t miyur_i64_abs(int64_t a) {
+    if (MIYUR_UNLIKELY(a == INT64_MIN)) miyur_panic("переполнение при взятии модуля целого числа");
+    return a < 0 ? -a : a;
+}
+MIYUR_INLINE int64_t miyur_i64_min(int64_t a, int64_t b) { return a < b ? a : b; }
+MIYUR_INLINE int64_t miyur_i64_max(int64_t a, int64_t b) { return a > b ? a : b; }
+MIYUR_INLINE double miyur_f64_abs(double a) { return fabs(a); }
+MIYUR_INLINE double miyur_f64_min(double a, double b) { return a < b ? a : b; }
+MIYUR_INLINE double miyur_f64_max(double a, double b) { return a > b ? a : b; }
+MIYUR_INLINE double miyur_f64_sqrt(double a) { return sqrt(a); }
+
+/* Строки (все принимают и возвращают строки миюр; NULL считается пустой строкой). */
+bool miyur_string_contains(const char* s, const char* part);
+bool miyur_string_starts_with(const char* s, const char* prefix);
+bool miyur_string_ends_with(const char* s, const char* suffix);
+char* miyur_string_trim(const char* s);
+char* miyur_string_replace(const char* s, const char* from, const char* to);
+/* Разбивает по непустому разделителю; возвращает число частей и массив (освободить free). */
+int64_t miyur_string_split(const char* s, const char* sep, char*** out);
+
+/* Словарь: хеш-таблица без типов. Записи лежат подряд в порядке вставки
+   (поэтому обход детерминирован), индекс — открытая адресация. Типизированные
+   обёртки (вставка, удаление, копирование, освобождение с учётом владения)
+   генерируются компилятором для каждого словаря<К, З>. */
+typedef struct {
+    int64_t count;          /* живых записей */
+    int64_t used;           /* занято в массивах записей, включая удалённые */
+    int64_t cap;            /* ёмкость массивов записей */
+    unsigned char* live;    /* cap: 1 — запись жива */
+    uint64_t* hashes;       /* cap */
+    char* keys;             /* cap * key_size */
+    char* vals;             /* cap * val_size */
+    int64_t* index;         /* index_cap слотов: -1 пусто, -2 удалено, иначе номер записи */
+    int64_t index_cap;      /* степень двойки */
+    size_t key_size;
+    size_t val_size;
+    int key_kind;           /* MIYUR_KEY_INT или MIYUR_KEY_STRING */
+} MiyurDictRaw;
+#define MIYUR_KEY_INT 0
+#define MIYUR_KEY_STRING 1
+void miyur_dict_init(MiyurDictRaw* r, size_t key_size, size_t val_size, int key_kind);
+/* key — указатель на хранимый ключ: int64_t* либо char** (строка миюр). Возвращает номер записи или -1. */
+int64_t miyur_dict_find(const MiyurDictRaw* r, const void* key);
+/* Ключа в словаре нет (проверяет вызывающий). Ключ и значение перемещаются побайтово. */
+int64_t miyur_dict_append(MiyurDictRaw* r, const void* key, const void* val);
+/* Пометить запись удалённой (содержимое уже освободил вызывающий). */
+void miyur_dict_kill(MiyurDictRaw* r, int64_t entry);
+/* Забыть все записи (содержимое уже освободил вызывающий). */
+void miyur_dict_reset(MiyurDictRaw* r);
+void miyur_dict_release(MiyurDictRaw* r);
+
+/* Стандартный ввод: строка без перевода строки; конец_ввода — достигнут ли конец. */
+char* miyur_input_line(void);
+bool miyur_input_eof(void);
 
 /* строки */
 char* miyur_string_dup(const char* s);

@@ -268,6 +268,239 @@ int64_t miyur_string_find(const char* s, const char* needle) {
     return p ? (int64_t)(p - s) : -1;
 }
 
+bool miyur_string_contains(const char* s, const char* part) {
+    if (!s) s = "";
+    if (!part) part = "";
+    return strstr(s, part) != NULL;
+}
+
+bool miyur_string_starts_with(const char* s, const char* prefix) {
+    size_t ns = miyur_slen(s), np = miyur_slen(prefix);
+    if (np > ns) return false;
+    return np == 0 || memcmp(s, prefix, np) == 0;
+}
+
+bool miyur_string_ends_with(const char* s, const char* suffix) {
+    size_t ns = miyur_slen(s), nf = miyur_slen(suffix);
+    if (nf > ns) return false;
+    return nf == 0 || memcmp(s + (ns - nf), suffix, nf) == 0;
+}
+
+char* miyur_string_trim(const char* s) {
+    size_t n = miyur_slen(s), a = 0, b = n;
+    while (a < b && (s[a] == ' ' || s[a] == '\t' || s[a] == '\r' || s[a] == '\n')) a++;
+    while (b > a && (s[b - 1] == ' ' || s[b - 1] == '\t' || s[b - 1] == '\r' || s[b - 1] == '\n')) b--;
+    char* r = miyur_str_new(b - a);
+    if (b > a) memcpy(r, s + a, b - a);
+    return r;
+}
+
+char* miyur_string_replace(const char* s, const char* from, const char* to) {
+    size_t ns = miyur_slen(s), nf = miyur_slen(from), nt = miyur_slen(to);
+    if (nf == 0 || ns < nf) return miyur_string_dup(s);
+    size_t count = 0;
+    for (const char* p = strstr(s, from); p; p = strstr(p + nf, from)) count++;
+    if (count == 0) return miyur_string_dup(s);
+    if (nt > nf && count > (SIZE_MAX - ns) / (nt - nf)) miyur_panic("слишком длинная строка");
+    size_t total = nt >= nf ? ns + count * (nt - nf) : ns - count * (nf - nt);
+    char* r = miyur_str_new(total);
+    char* out = r;
+    const char* cur = s;
+    for (const char* p = strstr(cur, from); p; p = strstr(cur, from)) {
+        size_t chunk = (size_t)(p - cur);
+        memcpy(out, cur, chunk); out += chunk;
+        if (nt) memcpy(out, to, nt);
+        out += nt;
+        cur = p + nf;
+    }
+    size_t rest = ns - (size_t)(cur - s);
+    if (rest) memcpy(out, cur, rest);
+    return r;
+}
+
+int64_t miyur_string_split(const char* s, const char* sep, char*** out) {
+    size_t ns = miyur_slen(s), nsep = miyur_slen(sep);
+    if (nsep == 0) miyur_panic("пустой разделитель в разделить");
+    size_t count = 1;
+    for (const char* p = strstr(s ? s : "", sep); p; p = strstr(p + nsep, sep)) count++;
+    char** parts = (char**)miyur_alloc(sizeof(char*) * count);
+    size_t i = 0;
+    const char* cur = s ? s : "";
+    for (const char* p = strstr(cur, sep); p; p = strstr(cur, sep)) {
+        char* part = miyur_str_new((size_t)(p - cur));
+        if (p > cur) memcpy(part, cur, (size_t)(p - cur));
+        parts[i++] = part;
+        cur = p + nsep;
+    }
+    size_t rest = ns - (size_t)(cur - (s ? s : ""));
+    char* last = miyur_str_new(rest);
+    if (rest) memcpy(last, cur, rest);
+    parts[i++] = last;
+    *out = parts;
+    return (int64_t)count;
+}
+
+/* ---------- словарь ---------- */
+static uint64_t miyur_hash_bytes(const unsigned char* p, size_t n) {
+    uint64_t x = 1469598103934665603ULL;
+    for (size_t i = 0; i < n; i++) { x ^= p[i]; x *= 1099511628211ULL; }
+    return x;
+}
+
+static uint64_t miyur_hash_key(const MiyurDictRaw* r, const void* key) {
+    if (r->key_kind == MIYUR_KEY_INT) {
+        uint64_t x = (uint64_t)(*(const int64_t*)key) + 0x9e3779b97f4a7c15ULL;
+        x = (x ^ (x >> 30)) * 0xbf58476d1ce4e5b9ULL;
+        x = (x ^ (x >> 27)) * 0x94d049bb133111ebULL;
+        return x ^ (x >> 31);
+    }
+    const char* s = *(const char* const*)key;
+    return miyur_hash_bytes((const unsigned char*)(s ? s : ""), miyur_slen(s));
+}
+
+static bool miyur_key_equal(const MiyurDictRaw* r, int64_t e, const void* key) {
+    const char* stored = r->keys + (size_t)e * r->key_size;
+    if (r->key_kind == MIYUR_KEY_INT) return *(const int64_t*)stored == *(const int64_t*)key;
+    const char* a = *(const char* const*)stored;
+    const char* b = *(const char* const*)key;
+    size_t na = miyur_slen(a), nb = miyur_slen(b);
+    return na == nb && (na == 0 || memcmp(a, b, na) == 0);
+}
+
+void miyur_dict_init(MiyurDictRaw* r, size_t key_size, size_t val_size, int key_kind) {
+    memset(r, 0, sizeof(*r));
+    r->key_size = key_size;
+    r->val_size = val_size;
+    r->key_kind = key_kind;
+}
+
+int64_t miyur_dict_find(const MiyurDictRaw* r, const void* key) {
+    if (r->count == 0 || r->index_cap == 0) return -1;
+    uint64_t h = miyur_hash_key(r, key);
+    uint64_t mask = (uint64_t)r->index_cap - 1;
+    for (uint64_t i = h & mask;; i = (i + 1) & mask) {
+        int64_t s = r->index[i];
+        if (s == -1) return -1;
+        if (s >= 0 && r->hashes[s] == h && miyur_key_equal(r, s, key)) return s;
+    }
+}
+
+static void miyur_dict_rebuild_index(MiyurDictRaw* r, int64_t index_cap) {
+    free(r->index);
+    r->index = (int64_t*)miyur_alloc(sizeof(int64_t) * (size_t)index_cap);
+    for (int64_t i = 0; i < index_cap; i++) r->index[i] = -1;
+    r->index_cap = index_cap;
+    uint64_t mask = (uint64_t)index_cap - 1;
+    for (int64_t e = 0; e < r->used; e++) {
+        if (!r->live[e]) continue;
+        uint64_t i = r->hashes[e] & mask;
+        while (r->index[i] != -1) i = (i + 1) & mask;
+        r->index[i] = e;
+    }
+}
+
+/* Освобождает место под новую запись: уплотняет удалённые или удваивает ёмкость. */
+static void miyur_dict_make_room(MiyurDictRaw* r) {
+    if (r->used < r->cap) return;
+    if (r->count < r->used) {
+        int64_t w = 0;
+        for (int64_t e = 0; e < r->used; e++) {
+            if (!r->live[e]) continue;
+            if (w != e) {
+                r->live[w] = 1;
+                r->hashes[w] = r->hashes[e];
+                memcpy(r->keys + (size_t)w * r->key_size, r->keys + (size_t)e * r->key_size, r->key_size);
+                memcpy(r->vals + (size_t)w * r->val_size, r->vals + (size_t)e * r->val_size, r->val_size);
+            }
+            w++;
+        }
+        for (int64_t e = w; e < r->used; e++) r->live[e] = 0;
+        r->used = w;
+        miyur_dict_rebuild_index(r, r->index_cap);
+        return;
+    }
+    if (r->cap > INT64_MAX / 4) miyur_panic("слишком большой словарь");
+    int64_t next = r->cap == 0 ? 8 : r->cap * 2;
+    if ((uint64_t)next > SIZE_MAX / (r->key_size > r->val_size ? r->key_size : r->val_size) ||
+        (uint64_t)next > SIZE_MAX / sizeof(uint64_t)) miyur_panic("слишком большой словарь");
+    unsigned char* live = (unsigned char*)realloc(r->live, (size_t)next);
+    uint64_t* hashes = (uint64_t*)realloc(r->hashes, (size_t)next * sizeof(uint64_t));
+    char* keys = (char*)realloc(r->keys, (size_t)next * r->key_size);
+    char* vals = (char*)realloc(r->vals, (size_t)next * r->val_size);
+    if (!live || !hashes || !keys || !vals) miyur_panic("не хватило памяти для словаря");
+    memset(live + r->cap, 0, (size_t)(next - r->cap));
+    r->live = live; r->hashes = hashes; r->keys = keys; r->vals = vals;
+    r->cap = next;
+    miyur_dict_rebuild_index(r, next * 2);
+}
+
+int64_t miyur_dict_append(MiyurDictRaw* r, const void* key, const void* val) {
+    miyur_dict_make_room(r);
+    int64_t e = r->used++;
+    uint64_t h = miyur_hash_key(r, key);
+    r->live[e] = 1;
+    r->hashes[e] = h;
+    memcpy(r->keys + (size_t)e * r->key_size, key, r->key_size);
+    memcpy(r->vals + (size_t)e * r->val_size, val, r->val_size);
+    uint64_t mask = (uint64_t)r->index_cap - 1;
+    uint64_t i = h & mask;
+    while (r->index[i] >= 0) i = (i + 1) & mask;
+    r->index[i] = e;
+    r->count++;
+    return e;
+}
+
+void miyur_dict_kill(MiyurDictRaw* r, int64_t e) {
+    uint64_t mask = (uint64_t)r->index_cap - 1;
+    for (uint64_t i = r->hashes[e] & mask;; i = (i + 1) & mask) {
+        if (r->index[i] == e) { r->index[i] = -2; break; }
+        if (r->index[i] == -1) break; /* недостижимо при согласованной таблице */
+    }
+    r->live[e] = 0;
+    r->count--;
+    if (r->count == 0) miyur_dict_reset(r);
+}
+
+void miyur_dict_reset(MiyurDictRaw* r) {
+    if (r->live) memset(r->live, 0, (size_t)r->cap);
+    r->count = 0;
+    r->used = 0;
+    if (r->index) for (int64_t i = 0; i < r->index_cap; i++) r->index[i] = -1;
+}
+
+void miyur_dict_release(MiyurDictRaw* r) {
+    free(r->live); free(r->hashes); free(r->keys); free(r->vals); free(r->index);
+    memset(r, 0, sizeof(*r));
+}
+
+char* miyur_input_line(void) {
+    size_t cap = 128, len = 0;
+    char* buf = (char*)miyur_alloc(cap);
+    int ch;
+    while ((ch = getc(stdin)) != EOF && ch != '\n') {
+        if (len + 1 >= cap) {
+            if (cap > SIZE_MAX / 2) miyur_panic("слишком длинная строка ввода");
+            cap *= 2;
+            char* bigger = (char*)realloc(buf, cap);
+            if (!bigger) miyur_panic("не хватило памяти");
+            buf = bigger;
+        }
+        buf[len++] = (char)ch;
+    }
+    if (len > 0 && buf[len - 1] == '\r') len--;
+    char* r = miyur_str_new(len);
+    if (len) memcpy(r, buf, len);
+    free(buf);
+    return r;
+}
+
+bool miyur_input_eof(void) {
+    int ch = getc(stdin);
+    if (ch == EOF) return true;
+    ungetc(ch, stdin);
+    return false;
+}
+
 int64_t miyur_string_len(const char* s) { return (int64_t)miyur_slen(s); }
 
 int64_t miyur_string_byte(const char* s, int64_t index) {

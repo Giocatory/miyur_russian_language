@@ -1,7 +1,7 @@
 # Формирование общих частей C-кода: типы, списки, владение, память.
 from общее import (
     ТЦ_ЦЕЛ, ТЦ_ВЕЩ, ТЦ_ЛОГ, ТЦ_СТРОКА, ТЦ_НИЧТО, ТЦ_ДИАПАЗОН,
-    ТЦ_СПИСОК, ТЦ_СТРУКТУРА, ТЦ_ССЫЛКА, ТЦ_ССЫЛКА_ИЗМ, ТЦ_ПЕРЕЧИСЛЕНИЕ,
+    ТЦ_СПИСОК, ТЦ_СТРУКТУРА, ТЦ_ССЫЛКА, ТЦ_ССЫЛКА_ИЗМ, ТЦ_ПЕРЕЧИСЛЕНИЕ, ТЦ_СЛОВАРЬ,
 )
 from типы import ТаблицаТипов
 from разбор import Программа
@@ -29,9 +29,12 @@ class ЦТипы:
         self.т: ТаблицаТипов = прог.типы
         self.структуры = {с.тип: с for с in прог.структуры}
         self.списки = [и for и, т in enumerate(self.т.типы) if т.вид == ТЦ_СПИСОК]
+        self.словари = [и for и, т in enumerate(self.т.типы) if т.вид == ТЦ_СЛОВАРЬ]
         self.собственные = set()
         self.собственные.add(self.т.строка)
         for и in self.списки:
+            self.собственные.add(и)
+        for и in self.словари:
             self.собственные.add(и)
         for с in прог.структуры:
             self.собственные.add(с.тип)
@@ -45,6 +48,7 @@ class ЦТипы:
         if т.вид == ТЦ_НИЧТО: return "void"
         if т.вид == ТЦ_ДИАПАЗОН: return "void"
         if т.вид == ТЦ_СПИСОК: return f"MiyurList_{ид}*"
+        if т.вид == ТЦ_СЛОВАРЬ: return f"MiyurDict_{ид}*"
         if т.вид == ТЦ_СТРУКТУРА: return f"MiyurStruct_{ид}*"
         if т.вид in (ТЦ_ССЫЛКА, ТЦ_ССЫЛКА_ИЗМ):
             баз = self.c_тип(т.элемент)
@@ -82,6 +86,8 @@ class ЦТипы:
             л.append(f"typedef struct MiyurStruct_{с.тип} MiyurStruct_{с.тип};")
         for и in self.списки:
             л.append(f"typedef struct MiyurList_{и} MiyurList_{и};")
+        for и in self.словари:
+            л.append(f"typedef struct MiyurDict_{и} MiyurDict_{и};")
         л.append("")
         for и in self.списки:
             т = self.т.получить(и)
@@ -90,6 +96,10 @@ class ЦТипы:
             л.append(f"    {э}* data;")
             л.append("    int64_t len;")
             л.append("    int64_t cap;")
+            л.append("};")
+        for и in self.словари:
+            л.append(f"struct MiyurDict_{и} {{")
+            л.append("    MiyurDictRaw raw;")
             л.append("};")
         л.append("")
         for с in self.прог.структуры:
@@ -115,10 +125,130 @@ class ЦТипы:
         л.append("")
         for и in self.списки:
             self.функции_списка(л, и)
+        for и in self.словари:
+            self.функции_словаря(л, и)
         self.функции_строки(л)
         for с in self.прог.структуры:
             self.функции_структуры(л, с)
         return л
+
+    def функции_словаря(self, л: list[str], ид: int):
+        """Типизированные обёртки над MiyurDictRaw: владение ключами и значениями."""
+        т = self.т.получить(ид)
+        к = self.т.ключ_словаря(ид)
+        з = т.элемент
+        кц, зц = self.c_тип(к), self.c_тип(з)
+        н = ид
+        имя = f"MiyurDict_{н}"
+        вид_ключа = "MIYUR_KEY_STRING" if к == self.т.строка else "MIYUR_KEY_INT"
+        собств_к = к in self.собственные
+        собств_з = з in self.собственные
+        список_ключей = self.т.список(к)
+        ключи = f"(({кц}*)d->raw.keys)"
+        значения = f"(({зц}*)d->raw.vals)"
+
+        def освободить(пустой: str = ""):
+            строки = []
+            if собств_к:
+                строки.append(f"{self.rel(к)}(&{ключи}[{{e}}]);")
+            if собств_з:
+                строки.append(f"{self.rel(з)}(&{значения}[{{e}}]);")
+            return строки
+
+        л.append(f"static {имя}* miyur_dict_{н}_new(void) {{")
+        л.append(f"    {имя}* d = ({имя}*)miyur_zero_alloc(1, sizeof({имя}));")
+        л.append(f"    miyur_dict_init(&d->raw, sizeof({кц}), sizeof({зц}), {вид_ключа});")
+        л.append("    return d;")
+        л.append("}")
+        л.append(f"static void miyur_dict_{н}_clear({имя}* d) {{")
+        л.append("    if (!d) return;")
+        л.append("    for (int64_t i = 0; i < d->raw.used; i++) {")
+        л.append("        if (!d->raw.live[i]) continue;")
+        for с in освободить():
+            л.append("        " + с.replace("{e}", "i"))
+        л.append("    }")
+        л.append("    miyur_dict_reset(&d->raw);")
+        л.append("}")
+        л.append(f"static void miyur_dict_{н}_free({имя}* d) {{")
+        л.append("    if (!d) return;")
+        л.append(f"    miyur_dict_{н}_clear(d);")
+        л.append("    miyur_dict_release(&d->raw);")
+        л.append("    free(d);")
+        л.append("}")
+        л.append(f"static void miyur_dict_{н}_put({имя}* d, {кц} key, {зц} value) {{")
+        л.append('    if (!d) miyur_panic("словарь не создан");')
+        л.append("    int64_t e = miyur_dict_find(&d->raw, &key);")
+        л.append("    if (e >= 0) {")
+        if собств_к:
+            л.append(f"        {self.rel(к)}(&key);")
+        if собств_з:
+            л.append(f"        {self.rel(з)}(&{значения}[e]);")
+        л.append(f"        {значения}[e] = value;")
+        л.append("        return;")
+        л.append("    }")
+        л.append("    miyur_dict_append(&d->raw, &key, &value);")
+        л.append("}")
+        л.append(f"static {зц}* miyur_dict_{н}_at({имя}* d, {кц} key) {{")
+        л.append('    if (!d) miyur_panic("словарь не создан");')
+        л.append("    int64_t e = miyur_dict_find(&d->raw, &key);")
+        л.append('    if (e < 0) miyur_panic("ключ не найден в словаре");')
+        л.append(f"    return &{значения}[e];")
+        л.append("}")
+        л.append(f"static bool miyur_dict_{н}_has({имя}* d, {кц} key) {{")
+        л.append("    return d && miyur_dict_find(&d->raw, &key) >= 0;")
+        л.append("}")
+        л.append(f"static bool miyur_dict_{н}_remove({имя}* d, {кц} key) {{")
+        л.append("    if (!d) return false;")
+        л.append("    int64_t e = miyur_dict_find(&d->raw, &key);")
+        л.append("    if (e < 0) return false;")
+        for с in освободить():
+            л.append("    " + с.replace("{e}", "e"))
+        л.append("    miyur_dict_kill(&d->raw, e);")
+        л.append("    return true;")
+        л.append("}")
+        л.append(f"static int64_t miyur_dict_{н}_len({имя}* d) {{")
+        л.append("    return d ? d->raw.count : 0;")
+        л.append("}")
+        л.append(f"static MiyurList_{список_ключей}* miyur_dict_{н}_keys({имя}* d) {{")
+        л.append(f"    MiyurList_{список_ключей}* r = miyur_list_{список_ключей}_new();")
+        л.append("    if (!d) return r;")
+        л.append("    for (int64_t i = 0; i < d->raw.used; i++) {")
+        л.append("        if (!d->raw.live[i]) continue;")
+        if собств_к:
+            л.append(f"        {кц} k = {self.cpy(к)}(&{ключи}[i]);")
+        else:
+            л.append(f"        {кц} k = {ключи}[i];")
+        л.append(f"        miyur_list_{список_ключей}_add(r, k);")
+        л.append("    }")
+        л.append("    return r;")
+        л.append("}")
+        л.append(f"static {имя}* miyur_dict_{н}_copy({имя}* d) {{")
+        л.append(f"    {имя}* r = miyur_dict_{н}_new();")
+        л.append("    if (!d) return r;")
+        л.append("    for (int64_t i = 0; i < d->raw.used; i++) {")
+        л.append("        if (!d->raw.live[i]) continue;")
+        if собств_к:
+            л.append(f"        {кц} k = {self.cpy(к)}(&{ключи}[i]);")
+        else:
+            л.append(f"        {кц} k = {ключи}[i];")
+        if собств_з:
+            л.append(f"        {зц} v = {self.cpy(з)}(&{значения}[i]);")
+        else:
+            л.append(f"        {зц} v = {значения}[i];")
+        л.append("        miyur_dict_append(&r->raw, &k, &v);")
+        л.append("    }")
+        л.append("    return r;")
+        л.append("}")
+        л.append(f"static void {self.rel(ид)}({имя}** value) {{")
+        л.append("    if (!value || !*value) return;")
+        л.append(f"    miyur_dict_{н}_free(*value);")
+        л.append("    *value = NULL;")
+        л.append("}")
+        л.append(f"static {имя}* {self.cpy(ид)}({имя}* const* value) {{")
+        л.append("    if (!value || !*value) return NULL;")
+        л.append(f"    return miyur_dict_{н}_copy(*value);")
+        л.append("}")
+        л.append("")
 
     def функции_строки(self, л: list[str]):
         л.append("static void miyur_rel_4(char** value) {")

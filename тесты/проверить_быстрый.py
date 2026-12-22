@@ -34,8 +34,8 @@ def require(ok: bool, message: str, details: str = "") -> None:
 def main() -> int:
     version = run("версия")
     require(
-        version.returncode == 0 and "миюр 0.33.0" in version.stdout,
-        "CLI запускается и сообщает версию 0.33.0",
+        version.returncode == 0 and "миюр 0.35.0" in version.stdout,
+        "CLI запускается и сообщает версию 0.35.0",
         version.stdout + version.stderr,
     )
 
