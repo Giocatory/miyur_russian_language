@@ -503,8 +503,11 @@ class Генератор:
             return f"miyur_string_byte({строк_арг(0)}, {self.выражение(аргументы[1])})"
         if имя == "соединить":
             сп = self.база_списка(аргументы[0])
-            return (f"miyur_string_join((const char* const*)({сп})->data, "
-                    f"({сп})->len, {строк_арг(1)})")
+            разд = строк_арг(1)
+            # Результат — новая владеющая строка: без временной переменной она бы утекала.
+            имя_в = self.создать_врем(self.т.строка)
+            self.доб(f"char* {имя_в} = miyur_string_join((const char* const*)({сп})->data, ({сп})->len, {разд});")
+            return имя_в
         if имя == "переменная_среды":
             имя_в = self.создать_врем(self.т.строка)
             self.доб(f"char* {имя_в} = miyur_env({строк_арг(0)});")
@@ -881,10 +884,10 @@ class Генератор:
         индекс = self.а.индекс_функции["главная"]
         л = []
         л.append("#ifdef _WIN32")
-        л.append("int wmain(int argc, wchar_t** wargv)")
+        л.append("int main(void)")
         л.append("{")
         л.append("    miyur_start();")
-        л.append("    miyur_init_wide(argc, wargv);")
+        л.append("    miyur_init_command_line();")
         л.append(f"    int64_t result = miyur_fn_{индекс}();")
         л.append("    miyur_free_args();")
         л.append("    return (int)result;")

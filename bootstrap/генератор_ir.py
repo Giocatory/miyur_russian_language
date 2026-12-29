@@ -512,9 +512,9 @@ class ГенераторIR:
             raise ОшибкаМиюр("IR-backend: точка входа «главная» не найдена", файл=self.модуль.файл)
         строки.extend([
             "#ifdef _WIN32",
-            "int wmain(int argc, wchar_t** wargv) {",
+            "int main(void) {",
             "    miyur_start();",
-            "    miyur_init_wide(argc, wargv);",
+            "    miyur_init_command_line();",
             f"    int64_t result = miyur_fn_{главная}();",
             "    miyur_free_args();",
             "    return (int)result;",
