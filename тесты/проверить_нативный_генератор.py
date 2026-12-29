@@ -126,8 +126,26 @@ def main() -> int:
             diff += 1
             провалы.append("самокомпиляция (время)")
 
+        # Драйвер со ВСТРОЕННЫМ рантаймом (без каталога среда/): запустить, собрать, --целиком.
+        чистое = {k: v for k, v in os.environ.items() if k not in ("МИЮР_СРЕДА", "MIYUR_RUNTIME")}
+        р0 = run([str(nat), "запустить", str(ROOT / "примеры" / "привет.дмю")], env=чистое)
+        р1 = run([str(nat), "собрать", str(ROOT / "примеры" / "привет.дмю"), "-о", str(t / "собранная")], env=чистое)
+        р2 = run([str(t / "собранная")]) if р1.returncode == 0 else р1
+        р3 = run([str(nat), "перевести", str(ROOT / "примеры" / "привет.дмю"), "--целиком", "-о", str(t / "целиком.c")], env=чистое)
+        р4 = build_c(t / "целиком.c", t / "целиком") if р3.returncode == 0 else р3
+        одним_файлом = run([CC, "-std=c11", "-O1", "-w", str(t / "целиком.c"), "-o", str(t / "целиком1"), "-lm"]) if р3.returncode == 0 else р3
+        р5 = run([str(t / "целиком1")]) if одним_файлом.returncode == 0 else одним_файлом
+        if (р0.returncode == 0 and "Привет, мир!" in р0.stdout and р2.returncode == 0 and "Привет, мир!" in р2.stdout
+                and р5.returncode == 0 and "Привет, мир!" in р5.stdout and not (t / "собранная.c").exists()):
+            ok += 1
+            print("[УСПЕХ] встроенный рантайм: запустить, собрать и --целиком без каталога среда/")
+        else:
+            diff += 1
+            провалы.append("встроенный рантайм")
+            print("[ПРОВАЛ] встроенный рантайм:", р0.stderr[:200], р1.stderr[:200], р3.stderr[:200], р5.stderr[:200])
+
         # Драйвер: собрать и запустить программу чисто нативным компилятором.
-        env = dict(os.environ, МИЮР_СРЕДА=str(СРЕДА))
+        env = dict(os.environ, MIYUR_RUNTIME=str(СРЕДА))
         р = run([str(nat), "запустить", str(ROOT / "примеры" / "привет.дмю")], env=env)
         if р.returncode == 0 and "Привет, мир!" in р.stdout:
             ok += 1

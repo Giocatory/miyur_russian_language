@@ -78,6 +78,51 @@ void miyur_init_wide(int argc, wchar_t** wargv) {
         free(tmp);
     }
 }
+/* Разбор командной строки Windows по правилам CommandLineToArgvW (без shell32):
+   так программа получает аргументы в UTF-8 и собирается любым Windows-компилятором
+   как обычная функция main, без wmain и флага -municode. */
+void miyur_init_command_line(void) {
+    const wchar_t* cmd = GetCommandLineW();
+    size_t n = wcslen(cmd);
+    wchar_t* buf = (wchar_t*)miyur_alloc(sizeof(wchar_t) * (n + 2));
+    wchar_t** argv = (wchar_t**)miyur_alloc(sizeof(wchar_t*) * (n / 2 + 2));
+    int argc = 0;
+    wchar_t* out = buf;
+    const wchar_t* p = cmd;
+    while (*p) {
+        while (*p == L' ' || *p == L'\t') p++;
+        if (!*p) break;
+        argv[argc++] = out;
+        if (argc == 1) {
+            /* имя программы: до закрывающей кавычки или до пробела, без обработки обратных косых */
+            if (*p == L'"') {
+                p++;
+                while (*p && *p != L'"') *out++ = *p++;
+                if (*p == L'"') p++;
+            } else {
+                while (*p && *p != L' ' && *p != L'\t') *out++ = *p++;
+            }
+        } else {
+            int in_quotes = 0;
+            while (*p && (in_quotes || (*p != L' ' && *p != L'\t'))) {
+                size_t slashes = 0;
+                while (*p == L'\\') { slashes++; p++; }
+                if (*p == L'"') {
+                    for (size_t i = 0; i < slashes / 2; i++) *out++ = L'\\';
+                    if (slashes % 2) { *out++ = L'"'; p++; }
+                    else { in_quotes = !in_quotes; p++; }
+                } else {
+                    for (size_t i = 0; i < slashes; i++) *out++ = L'\\';
+                    if (*p) *out++ = *p++;
+                }
+            }
+        }
+        *out++ = L'\0';
+    }
+    miyur_init_wide(argc, argv);
+    free(argv);
+    free(buf);
+}
 #endif
 
 void miyur_init_args(int argc, char** argv) {

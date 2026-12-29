@@ -18,6 +18,7 @@ void miyur_init_args(int argc, char** argv);
 #ifdef _WIN32
 struct _iobuf;
 void miyur_init_wide(int argc, wchar_t** wargv);
+void miyur_init_command_line(void);
 #endif
 int64_t miyur_args_count(void);
 const char* miyur_arg(int64_t index);
